@@ -1672,6 +1672,7 @@ function drawGhost(){
 
 /* ---------- Caméra ---------- */
 const cam={x:0,s:1,tx:0,ts:1};
+let camAB=null;
 const viewW=s=>VW/(s||cam.s);
 const offY=()=>(VH-WH*cam.s)/2;
 function camClampX(x,s){ const vw=VW/s; return vw>=WW?(WW-vw)/2:clamp(x,0,WW-vw); }
@@ -1705,13 +1706,24 @@ function updateCamera(dt){
       let a=Infinity,b=-Infinity;
       for(const r of act){ a=Math.min(a,r.x); b=Math.max(b,r.x+r.w); }
       if(G.deathrun&&G.warden&&!G.aiTrap){ a=Math.min(a,G.warden.x); b=Math.max(b,G.warden.x+G.warden.w); }
-      cam.ts=clamp(VW/Math.max(b-a+12*T,26*T),.6,1);
+      cam.ts=clamp(VW/Math.max(b-a+12*T,26*T),Math.min(.6,VW/WW),1);
       cam.tx=(a+b)/2-viewW(cam.ts)/2;
+      camAB=[a,b];
     }
   }
   cam.tx=camClampX(cam.tx,cam.ts);
-  cam.s+=(cam.ts-cam.s)*Math.min(1,dt*2.5);
+  /* dézoom plus rapide que le zoom, pour ne jamais perdre un coureur */
+  cam.s+=(cam.ts-cam.s)*Math.min(1,dt*(cam.ts<cam.s?7:2.5));
   cam.x+=(cam.tx-cam.x)*Math.min(1,dt*k);
+  if(camAB){
+    /* garde-fou : tous les coureurs restent à l'écran, avec une marge */
+    const [a,b]=camAB, m=2.5*T, sReq=Math.max(Math.min(.6,VW/WW),VW/(b-a+2*m));
+    if(cam.s>sReq) cam.s=sReq;
+    const vw=VW/cam.s;
+    if(a-m<cam.x) cam.x=a-m;
+    if(b+m>cam.x+vw) cam.x=b+m-vw;
+    camAB=null;
+  }
   cam.x=camClampX(cam.x,cam.s);
 }
 
