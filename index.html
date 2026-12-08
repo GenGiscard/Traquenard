@@ -3473,7 +3473,6 @@ function moreBox(key,title,body){
 function renderMenu(){
   setHome(false);
   const D=cfg.mode==='D';
-  if(!D&&cfg.runners>3) cfg.runners=3;
   const rules=D?['Le parcours monte en zigzag sur trois étages, sous la galerie : il est déjà truffé de pièges automatiques, de pics et de vide.','Deux raccourcis secrets se cachent dans chaque carte : certains plafonds se traversent en sautant par-dessous.','Le piégeur court dans sa galerie en haut et active en plus ses propres pièges avec les boutons.','Chaque coureur a 3 vies par manche : touché, il repart du dernier drapeau de reprise atteint.','Au bout, un puits monte jusqu’à la galerie : touche le piégeur pour gagner la manche.']
     :cfg.mode==='L'?['Le piégeur pose ses pièges avant chaque course, puis les déclenche pendant la course.','Chaque coureur a 3 vies par manche : touché, il repart du départ.','Coureur arrivé : 1 point pour l’équipe. Éliminé ou hors délai : 1 point au piégeur.']
     :['Aucun piège ne tue : ils repoussent, figent ou ralentissent. Chute : retour au départ.','Coureur hors délai : 1 point au piégeur. Coureur arrivé : 1 point pour l’équipe.'];
@@ -3485,7 +3484,7 @@ function renderMenu(){
   const main='<div class="opts">'+
 
     '<label>Carte</label>'+seg('map',maps)+(MAPS[cfg.map]?mapPreviewHTML(cfg.map):'<span></span><p class="small" style="margin:0">'+(cfg.map==='rot'?'Une carte différente à chaque manche, choisie par vote entre deux manches.':'Une carte tirée au sort.')+'</p>')+
-    '<label>Coureurs</label>'+seg('runners',[[2,'2 contre 1'],[3,'3 contre 1']].concat(D?[[4,'4 contre 1'],[5,'5 contre 1']]:[]))+
+    '<label>Coureurs</label>'+seg('runners',[[2,'2 contre 1'],[3,'3 contre 1'],[4,'4 contre 1'],[5,'5 contre 1']])+
     (D?'<label>Rôles</label>'+seg('roles',[[0,'Fixes'],[1,'Chacun son tour'],[2,'Deux tours chacun']])+(cfg.roles?'<span></span><p class="small" style="margin:0">Chacun passe piégeur à son tour : '+((cfg.runners+1)*cfg.roles)+' manches, classement individuel.</p>':''):'')+
     '</div>';
   const more='<div class="opts">'+
@@ -7615,7 +7614,7 @@ function netHostStart(){
   const m=NET.room.meta||{}, P=activePlayers(), players=NET.room.players||{};
   const seatPid={};
   for(const p of P) if(p.seat&&!seatPid[p.seat]) seatPid[p.seat]=p.pid;
-  const runners=m.mode==='D'?Math.min(MAXR,m.runners||3):Math.min(3,m.runners||3);
+  const runners=m.ranked?Math.min(3,m.runners||3):Math.min(MAXR,m.runners||3);
   const pids=[0,1,2].map(i=>i<runners&&seatPid['r'+i]||'-'); pids.push(seatPid.t||'-'); for(let i=3;i<runners;i++) pids.push(seatPid['r'+i]||'-');
   const names=pids.map(pid=>pid==='-'?'-':((players[pid]&&players[pid].name)||'Joueur'));
   const skins=[...Array(Math.max(3,runners)).keys()].map(i=>(pids[RS(i)]&&pids[RS(i)]!=='-'&&players[pids[RS(i)]]&&players[pids[RS(i)]].skin)||SKINS[i%SKINS.length]);
@@ -7713,7 +7712,6 @@ const NETACT={
   skin(b){ setMySkin(b.dataset.v); netPatch('players/'+NET.pid,{skin:b.dataset.v}); },
   opt(b){ if(!NET.host) return; const k=b.dataset.k, v=(k==='map'||k==='mode')?b.dataset.v:+b.dataset.v, m=NET.room.meta||{}, o={[k]:v};
     if(k==='mode'&&MAPS[m.map]&&!!MAPS[m.map].dr!==(v==='D')) o.map='alea';
-    if(k==='mode'&&v!=='D'&&(m.runners||3)>3) o.runners=3;
     if(k==='map') o.mapname=v==='rot'?'Rotation':MAPS[v]?MAPS[v].name.slice(0,24):'';
     if(k==='pub') o.pub=!!v;
     netPatch('meta',o); },
@@ -7772,7 +7770,7 @@ function renderOnline(){
       '<label>Jeu</label><div class="seg modetabs"><button data-act="net" data-n="opt" data-k="mode" data-v="D" aria-pressed="'+dr+'"'+(NET.host?'':' disabled')+'>Deathrun</button><button data-act="net" data-n="opt" data-k="mode" data-v="L" aria-pressed="'+(!dr)+'"'+(NET.host?'':' disabled')+'>Construction</button></div>'+
 
       '<label>Carte</label>'+netSeg('map',(dr?['rot'].concat(DR_MAPS()).concat(NET.host?USER_DR():(/^u_/.test(m.map||'')&&!MAPS[m.map]?[m.map]:[])):NORMAL_MAPS().concat(NET.host?USER_MAPS().filter(k=>!MAPS[k].dr):(/^u_/.test(m.map||'')&&!MAPS[m.map]?[m.map]:[]))).map(k=>k==='rot'?['rot','Rotation']:[k,MAPS[k]?MAPS[k].name:undefined]).concat([['alea','Au hasard']]),m.map)+
-      '<label>Coureurs</label>'+netSeg('runners',[[2,'2'],[3,'3']].concat(dr?[[4,'4'],[5,'5']]:[]),runners)+
+      '<label>Coureurs</label>'+netSeg('runners',[[2,'2'],[3,'3'],[4,'4'],[5,'5']],runners)+
       (dr?'<label>Rôles</label>'+netSeg('roles',[[0,'Fixes'],[1,'Chacun son tour'],[2,'Deux tours']],m.roles||0):'')+
       (dr&&m.roles?'':'<label>Manches</label>'+netSeg('rounds',[[5,'5'],[7,'7'],[9,'9']],m.rounds))+
       (dr?'':'<label>Mode fête</label>'+netSeg('party',[[0,'Non'],[1,'Oui']],m.party?1:0))+
@@ -8657,7 +8655,7 @@ function renderMenuOld(){
     '<p>'+(cfg.mode==='D'?'Traverse le parcours piégé et va toucher le piégeur dans sa galerie. ':'')+'Les places marquées IA sont jouées par l’ordinateur, les autres se partagent le clavier.</p>'+
     '<div class="opts">'+
       '<label>Pièges</label>'+seg('mode',[['L','Létaux'],['N','Non létaux'],['D','Deathrun']])+
-      '<label>Coureurs</label>'+seg('runners',[[2,'2 contre 1'],[3,'3 contre 1']].concat(cfg.mode==='D'?[[4,'4 contre 1'],[5,'5 contre 1']]:[]))+
+      '<label>Coureurs</label>'+seg('runners',[[2,'2 contre 1'],[3,'3 contre 1'],[4,'4 contre 1'],[5,'5 contre 1']])+
       (cfg.mode==='D'&&cfg.roles?'':'<label>Manches</label>'+seg('rounds',[[5,'5'],[7,'7'],[9,'9']]))+
       '<label>IA</label>'+seg('diff',[[0,'Facile'],[1,'Normale'],[2,'Difficile']])+
       (cfg.mode==='D'?'<label>Rôles</label>'+seg('roles',[[0,'Fixes'],[1,'Chacun son tour'],[2,'Deux tours chacun']])+(cfg.roles?'<span></span><p class="small" style="margin:0">Chacun passe piégeur à son tour : '+((cfg.runners+1)*cfg.roles)+' manches, classement individuel. Les touches restent celles de la place occupée.</p>':''):'')+
