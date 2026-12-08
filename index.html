@@ -5011,7 +5011,7 @@ function rpRec(){
   if(G.rpRound!==G.round){ G.rpRound=G.round; G.rpRing=[]; G.rpEv=[]; G.rpBest=null; G.rpDone=0; G.dfx=[]; }
   if(G.phase!=='run') return;
   const ring=G.rpRing, lastF=ring[ring.length-1];
-  if(!lastF||animT-lastF.a>=.05){ ring.push(rpSnap()); while(ring.length>130) ring.shift(); }
+  if(!lastF||animT-lastF.a>=.03){ ring.push(rpSnap()); while(ring.length>210) ring.shift(); }
   rpFinalize(false);
 }
 function rpFinalize(force){
@@ -5049,6 +5049,19 @@ function rpApply(f,keep){
   A(G.runners,f.R); if(G.warden&&f.W){ keep.push([G.warden,prim(G.warden)]); Object.assign(G.warden,f.W); }
   A(G.traps,f.T); A(G.pilons,f.PL); A(G.gates,f.GT); if(G.deathrun) A(DR.traps,f.DT);
 }
+const RP_LK=['x','y','k','rot','ang','a2','vy','vx','dy','ox','oy','sy','sx','h','w2','len','yy'];
+function rpLerpA(a,b,u){
+  if(!a||!b) return a;
+  return a.map((o,i)=>{ const p=b[i]; if(!p) return o; const c=Object.assign({},o);
+    for(const k of RP_LK){ const v=o[k], w=p[k]; if(typeof v==='number'&&typeof w==='number'&&Math.abs(w-v)<160) c[k]=v+(w-v)*u; }
+    return c; });
+}
+function rpLerp(f,g,tr){
+  if(!g||g===f||g.a<=f.a) return f;
+  const u=Math.max(0,Math.min(1,(tr-f.a)/(g.a-f.a)));
+  if(u<=0) return f;
+  return Object.assign({},f,{a:f.a+(g.a-f.a)*u,R:rpLerpA(f.R,g.R,u),W:f.W&&g.W?rpLerpA([f.W],[g.W],u)[0]:f.W,PL:rpLerpA(f.PL,g.PL,u),GT:rpLerpA(f.GT,g.GT,u),B:rpLerpA(f.B,g.B,u),P:rpLerpA(f.P,g.P,u),DB:rpLerpA(f.DB,g.DB,u)});
+}
 function rpRender(){
   const R=RP;
   if(!G||G.round!==R.round||G.phase!=='result'){ rpStop(false); return false; }
@@ -5056,7 +5069,7 @@ function rpRender(){
   const el=(performance.now()-R.start)/1000, dA=R.tA-t0, slow=el>dA, tr=slow?R.tA+(el-dA)*.4:t0+el;
   if(tr>t1+.15){ rpStop(true); return false; }
   let i=0; while(i<F.length-1&&F[i+1].a<=tr) i++;
-  const f=F[i];
+  const f=rpLerp(F[i],F[Math.min(F.length-1,i+1)],tr);
   const keep=[], sv={animT,runT:G.runT,phase:G.phase,toast:G.toast,shake:G.shake,bullets:G.bullets,parts:G.parts,fx:G.fx,dfx:G.dfx,feed:G.feed,cx:cam.x,cs:cam.s,db:G.deathrun?DR.balls:null};
   try{
     rpApply(f,keep);
