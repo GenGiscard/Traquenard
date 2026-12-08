@@ -6639,7 +6639,16 @@ function updateBullets(h){
    Pilon : tombe du plafond du couloir visé, après un court préavis.
    Herse : ferme un couloir quelques secondes (emplacements fixes sur la carte). */
 function trapPilon(x,y){ if(dropPilon(x,y)) netEvent({k:'p',x:Math.round(x),y:Math.round(y)}); }
-function trapGate(g){ if(closeGate(g)) netEvent({k:'g',i:G.gates.indexOf(g)}); }
+function trapGate(g,queued){
+  if(closeGate(g)){ netEvent({k:'g',i:G.gates.indexOf(g)}); G.gateQ=null; G.gateDeny=null; return true; }
+  if(!queued){
+    /* temps avant que cette herse soit de nouveau utilisable */
+    const wait=Math.max(G.gateCd||0,(g.closed>0?g.closed+.25:0)+(g.k>0&&!(g.closed>0)?g.k*.25:0));
+    G.gateDeny={g,t:animT,wait};
+    if(wait<=.6) G.gateQ={g,t:animT}; else SFX.play('tick',g.x*T);
+  }
+  return false;
+}
 function dropPilon(px,py,force,twin){
   if(!force&&G.pilonCd>0) return false;
   const tx=Math.floor(px/T), ty=Math.floor(py/T);
@@ -6677,13 +6686,16 @@ function updatePilons(h){
   }
   G.pilons=G.pilons.filter(p=>p.state<4&&p.y<WH+60);
 }
+function gateReady(g){ return !(g.closed>0||g.k>0); }
 function gateNear(x,y){
-  let best=null,bd=3*T;
+  let best=null,bd=3*T,bestR=null,bdR=3*T;
   for(const g of G.gates){
     const gx=(g.x+.5)*T;
     if(y<g.y0*T-1.5*T||y>(g.y1+1)*T+1.5*T) continue;
     const d=Math.abs(gx-x); if(d<bd){ bd=d; best=g; }
+    if(gateReady(g)&&d<bdR){ bdR=d; bestR=g; }
   }
+  if(bestR) best=bestR;
   return best;
 }
 function closeGate(g,force){
@@ -6793,6 +6805,7 @@ function stepRun(dt){
   for(const r of G.runners) if(r.remote) puppetStep(r,dt);
   G.pilonCd=Math.max(0,G.pilonCd-dt);
   G.gateCd=Math.max(0,G.gateCd-dt);
+  if(G.gateQ){ if(animT-G.gateQ.t>.7||G.phase!=='run') G.gateQ=null; else trapGate(G.gateQ.g,true); }
   if(G.aiTrap&&authority()&&!G.tuto){ if(G.deathrun) drAI(dt); else aiTrapperRun(dt); }
   G.timer-=dt;
   if(G.timer<=0) G.runners.forEach(r=>{ if(!r.remote&&r.alive&&!r.finished){ r.alive=false; r.cause='Temps écoulé'; } });
@@ -8272,8 +8285,14 @@ function drawGates(){
       ctx.save(); ctx.setLineDash([5,5]); ctx.strokeStyle='rgba(46,34,25,.5)'; ctx.lineWidth=2; ctx.strokeRect(x+2,y0+2,T-4,len-4); ctx.restore();
     }
     if(hover===g){
-      ctx.strokeStyle=G.gateCd<=0&&g.k<=0?TRAPPER_COLOR:'rgba(46,34,25,.5)'; ctx.lineWidth=3;
+      ctx.strokeStyle=G.gateCd<=0&&gateReady(g)?TRAPPER_COLOR:'rgba(46,34,25,.5)'; ctx.lineWidth=3;
       ctx.strokeRect(x-2,y0-2,T+4,len+4);
+    }
+    if(G.gateDeny&&G.gateDeny.g===g&&animT-G.gateDeny.t<.9&&!G.gateQ){
+      const a=1-(animT-G.gateDeny.t)/.9, left=Math.max(0,G.gateDeny.wait-(animT-G.gateDeny.t));
+      ctx.save(); ctx.globalAlpha=a; ctx.strokeStyle='#D8433A'; ctx.lineWidth=3; ctx.strokeRect(x-3,y0-3,T+6,len+6);
+      ctx.font='bold 15px "Barlow Condensed",sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle=INK; ctx.fillStyle='#fff';
+      const tx=left>0?left.toFixed(1).replace('.',',')+' s':'Prête'; ctx.strokeText(tx,x+T/2,y0-12); ctx.fillText(tx,x+T/2,y0-12); ctx.restore();
     }
   }
 }
