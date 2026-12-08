@@ -1037,6 +1037,18 @@ html body #topnav .tn-tab{white-space:nowrap}
 @media (max-width:760px){ .h2-logo.logo{display:none} .hub2 .h2-play{padding-right:58px} .hub2 .h2-play::after{right:22px} .hub2 .h2-quick{padding:10px 22px} }
 html body .hub2 .h2-modes .h2-mode:hover::before, html body .hub2 .h2-modes .h2-mode:focus-visible::before{transform:scale(1.03)}
 html body .hub2 .h2-modes .h2-mode.on::before{transform:scale(1)}
+
+.rep{font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,182,39,.55);background:rgba(255,182,39,.1);color:#FFCB6B;cursor:pointer;margin-left:6px}
+.rep:hover{background:rgba(255,182,39,.25)} .rep.ask{background:#FFB627;color:#1A1208} .rep:disabled{opacity:.5;cursor:default}
+#rkpop .rep{font-size:14px;padding:8px 14px;margin-right:auto}
+#reptoast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,30px);opacity:0;z-index:120;background:#17121F;color:#F3ECE2;border:1px solid rgba(255,182,39,.5);border-radius:10px;padding:10px 16px;font-weight:600;transition:.25s;pointer-events:none}
+#reptoast.on{opacity:1;transform:translate(-50%,0)}
+#warnpop{position:fixed;inset:0;z-index:130;background:rgba(6,4,10,.7);display:flex;align-items:center;justify-content:center;padding:16px}
+#warnpop[hidden]{display:none}
+#warnpop .warnin{max-width:520px;width:100%;background:#1B1424;color:#F3ECE2;border:1px solid rgba(255,182,39,.45);border-top:4px solid #FFB627;border-radius:6px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#warnpop h2{margin:6px 0 8px;font-family:'Barlow Condensed',sans-serif;font-style:italic;font-weight:800;font-size:38px;text-transform:uppercase}
+#warnpop p{margin:0 0 10px;line-height:1.4}
+#warnpop .btn{background:#FFB627;color:#17110A;border:0;box-shadow:none}
 </style>
 </head>
 <body>
@@ -4115,7 +4127,7 @@ function rkqTick(){
 function rkqHTML(m,P){
   const dr=m.mode==='D', md=dr?'d':'c', T=P.find(p=>p.seat==='t'), R=P.filter(p=>p.seat&&p.seat[0]==='r').sort((a,b)=>a.seat<b.seat?-1:1);
   const t=Math.floor((Date.now()-((RKQ&&RKQ.t0)||Date.now()))/1000);
-  const row=(p,role,cat)=>p?'<div class="rkqp'+(p.pid===NET.pid?' me':'')+'"><span class="rkqrole">'+role+'</span><b>'+rkWho(p.pid===NET.pid?UID:p.u,p.name||'Joueur')+(p.pid===NET.pid?' (toi)':'')+'</b>'+rkBadge(rkOf(p.pid),cat)+'</div>'
+  const row=(p,role,cat)=>p?'<div class="rkqp'+(p.pid===NET.pid?' me':'')+'"><span class="rkqrole">'+role+'</span><b>'+rkWho(p.pid===NET.pid?UID:p.u,p.name||'Joueur')+(p.pid===NET.pid?' (toi)':'')+'</b>'+rkBadge(rkOf(p.pid),cat)+repBtn(p.pid,p.name)+'</div>'
     :'<div class="rkqp empty"><span class="rkqrole">'+role+'</span><b>'+(role==='Piégeur'?'Recherche d’un piégeur…':'Place libre, jouée par l’ordinateur si personne n’arrive')+'</b></div>';
   let list=row(T,'Piégeur',md+'t'); for(let i=0;i<RKQ_R;i++) list+=row(R[i],'Coureur',md+'r');
   const watch=P.filter(p=>!p.seat).length;
@@ -4248,7 +4260,7 @@ function rkPopPaint(){
   else if(!o||typeof o!=='object'||!RK_CATS.some(([c])=>rkGames(o,c)>0)) body='<p>Ce joueur n’a encore joué aucune manche classée.</p>';
   else body='<div class="rkcards">'+RK_CATS.map(([c,m,role])=>'<div class="rkcard"><span class="rkmode">'+m+'</span><b>'+role+'</b>'+rkBadge(o,c,true)+'<small>'+rkGames(o,c)+' manche'+(rkGames(o,c)>1?'s':'')+' classée'+(rkGames(o,c)>1?'s':'')+'</small></div>').join('')+'</div>';
   box.innerHTML='<div class="rkpopin" role="dialog" aria-modal="true" aria-label="Rangs de '+esc(RKPOP.n)+'"><span class="modetag">Profil classé</span><h2>'+esc(RKPOP.n)+(RKPOP.u===UID?' (toi)':'')+'</h2>'+body+
-    '<div class="row-end"><button class="btn alt" data-rkpop="close">Fermer</button></div></div>';
+    '<div class="row-end">'+(NET.on&&RKPOP.u!==UID?repBtn(repPidOfUid(RKPOP.u),RKPOP.n):'')+'<button class="btn alt" data-rkpop="close">Fermer</button></div></div>';
 }
 addEventListener('keydown',e=>{ if(e.key==='Escape'){ const b=document.getElementById('rkpop'); if(b&&!b.hidden){ b.hidden=true; RKPOP=null; e.stopPropagation(); } } },true);
 
@@ -5130,6 +5142,52 @@ function statLog(){
     const d={ts:{'.sv':'timestamp'},m:m.slice(0,24),md:G.deathrun?'D':'L',rk:(NET.room.meta||{}).ranked?1:0,n,h,th,fin:G.runners.filter(r=>r.finished).length,rd:G.round,pl:clean(pl),kl:clean(kl)};
     fetch(NET.url.replace(/\/+$/,'')+'/traquenard/stats.json',{method:'POST',body:JSON.stringify(d)}).catch(()=>{});
   }catch(e){}
+}
+
+/* ---------- Signaler un joueur : simple avertissement, jamais de bannissement ----------
+   rooms/<code>/warn/<joueur signalé>/<auteur> = heure du signalement.
+   Le joueur signalé reçoit un message d'alerte ; rien d'autre ne se passe. */
+const REP_DONE=new Set(); let REP_ASK='', REP_SEEN=0;
+function repPidOfUid(u){ const P=(NET.room&&NET.room.players)||{}; for(const k in P) if(P[k]&&P[k].u===u) return k; return null; }
+function repBtn(pid,name){
+  if(!NET.on||!pid||pid===NET.pid) return '';
+  const done=REP_DONE.has(NET.code+'/'+pid), ask=REP_ASK===pid;
+  return '<button class="rep'+(ask?' ask':'')+'" data-act="net" data-n="report" data-p="'+pid+'"'+(done?' disabled':'')+' title="Signaler '+esc(name||'ce joueur')+' : il recevra un avertissement">'+(done?'Signalé':ask?'Confirmer':'Signaler')+'</button>';
+}
+function reportPlayer(pid){
+  if(!NET.on||!pid||pid===NET.pid) return;
+  const key=NET.code+'/'+pid; if(REP_DONE.has(key)) return;
+  if(REP_ASK!==pid){ REP_ASK=pid; setTimeout(()=>{ if(REP_ASK===pid){ REP_ASK=''; repRefresh(); } },4000); repRefresh(); return; }
+  REP_ASK=''; REP_DONE.add(key);
+  netPatch('warn/'+pid,{[NET.pid]:{'.sv':'timestamp'}});
+  const p=NET.room.players&&NET.room.players[pid];
+  repToast('Signalement envoyé : '+((p&&p.name)||'le joueur')+' reçoit un avertissement.');
+  repRefresh();
+}
+function repRefresh(){ try{ ov.__lob=null; if(NET.on&&!ov.hidden&&ov.querySelector('.lobby2,.rkqsheet')) renderOnline(); rkPopPaint(); }catch(e){} }
+function repToast(t){
+  let d=document.getElementById('reptoast'); if(!d){ d=document.createElement('div'); d.id='reptoast'; document.body.appendChild(d); }
+  d.textContent=t; d.className='on'; clearTimeout(d.__t); d.__t=setTimeout(()=>{ d.className=''; },3500);
+}
+function warnCheck(){
+  const W=NET.room&&NET.room.warn&&NET.room.warn[NET.pid]; if(!W||typeof W!=='object') return;
+  const ts=Object.values(W).filter(v=>typeof v==='number'), last=Math.max(0,...ts);
+  if(!last||last<=REP_SEEN) return;
+  const first=!REP_SEEN; REP_SEEN=last;
+  if(first&&Date.now()-last>10*60*1000) return; /* vieux signalement retrouvé en rejoignant le salon */
+  warnShow(ts.length);
+}
+function warnShow(n){
+  let b=document.getElementById('warnpop');
+  if(!b){ b=document.createElement('div'); b.id='warnpop'; document.body.appendChild(b);
+    b.addEventListener('click',e=>{ if(e.target===b||e.target.closest('[data-warn=ok]')) b.hidden=true; }); }
+  b.hidden=false;
+  b.innerHTML='<div class="warnin" role="alertdialog" aria-modal="true" aria-labelledby="warnh"><span class="modetag">Avertissement</span><h2 id="warnh">Tu as été signalé</h2>'+
+    '<p>'+(n>1?n+' joueurs de ce salon t’ont signalé':'Un joueur de ce salon t’a signalé')+' pour ton comportement.</p>'+
+    '<p>Reste fair-play : pas d’insultes, pas d’antijeu, pas de triche. Ce n’est qu’un avertissement, tu peux continuer à jouer.</p>'+
+    '<div class="row-end"><button class="btn" data-warn="ok">J’ai compris</button></div></div>';
+  try{ SFX.play('tick'); }catch(e){}
+  const o=b.querySelector('[data-warn=ok]'); if(o) o.focus({preventScroll:true});
 }
 
 let padsOk=true;
@@ -7214,6 +7272,7 @@ function applyPath(type,path,data){
 }
 function onRoomChange(key,first){
   if(banCheck()) return;
+  try{ warnCheck(); }catch(e){}
   const all=key==='*';
   const me=NET.room.players&&NET.room.players[NET.pid];
   if(me&&me.seen) NET.off=me.seen-Date.now();
@@ -7629,6 +7688,7 @@ async function netEnter(code,create){
 }
 const NETACT={
   kick(b){ kickPlayer(b.dataset.p); },
+  report(b){ reportPlayer(b.dataset.p); },
   back(){ NET.view=''; showHome(); },
   async create(){
     readJoinForm();
@@ -7695,7 +7755,7 @@ function renderOnline(){
   const rkFor=(h,s)=>h?rkBadge(rkOf(h.pid),(m.mode==='D'?'d':'c')+(s==='t'?'t':'r')):'';
   if(m.q&&m.status!=='game'){ rkqTick(); lobbySet(rkqHTML(m,P)); NAVTAB='classe'; return; }
   const holder=s=>P.find(p=>p.seat===s);
-  const kick=p=>NET.host&&p&&p.pid!==NET.pid?'<button class="kick" data-act="net" data-n="kick" data-p="'+p.pid+'" title="Exclure '+esc(p.name||'Joueur')+' du salon">Exclure</button>':'';
+  const kick=p=>(NET.host&&p&&p.pid!==NET.pid?'<button class="kick" data-act="net" data-n="kick" data-p="'+p.pid+'" title="Exclure '+esc(p.name||'Joueur')+' du salon">Exclure</button>':'')+(p?repBtn(p.pid,p.name):'');
   const slot=(s,title,color)=>{
     const h=holder(s), mine=h&&h.pid===NET.pid;
     return '<div class="lslot'+(mine?' mine':'')+(h?'':' empty')+'" style="--pc:'+color+'">'+
