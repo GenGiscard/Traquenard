@@ -1632,9 +1632,10 @@ const TAUNTS=['Hé hé hé...','Trop lent !','Au suivant !','Encore raté !','Me
 /* qui : 0 à 2 coureurs, 3 piégeur */
 function showEmote(who,text){ if(!G) return; (G.emotes||(G.emotes=[])).push({who,text,t:2.2,T:2.2}); if(G.emotes.length>6) G.emotes.shift(); SFX.play('pick'); }
 let emoteCd=0;
-function tauntBox(){ let b=document.getElementById('tauntbox'); if(b) return b;
+function tauntBox(){ let b=document.getElementById('tauntbox'); const role=tauntRole(); if(b&&b.dataset.role===role) return b; if(b) b.remove();
   b=document.createElement('div'); b.id='tauntbox'; b.hidden=true;
-  b.innerHTML='<div class="tt">Narguer</div>'+EMOTES.map((t,i)=>'<button data-act="emote" data-i="'+i+'"><span class="emf" style="width:'+(22*TSPR4.emotes.cw/TSPR4.emotes.ch).toFixed(1)+'px;background-position:'+(i/(EMOTES.length-1)*100)+'% 0"></span>'+t+(IS_TOUCH?'':'<kbd>'+esc(KEYMAP.e[i][1])+'</kbd>')+'</button>').join('');
+  b.dataset.role=role; const L=role==='t'?TRAP_EMOTES:EMOTES, F=i=>role==='t'?TRAP_FACE[i]:i;
+  b.innerHTML='<div class="tt">'+(role==='t'?'Narguer au curseur':'Narguer')+'</div>'+L.map((t,i)=>'<button data-act="emote" data-i="'+i+'"><span class="emf" style="width:'+(22*TSPR4.emotes.cw/TSPR4.emotes.ch).toFixed(1)+'px;background-position:'+(F(i)/7*100)+'% 0"></span>'+t+(IS_TOUCH?'':'<kbd>'+esc(KEYMAP.e[i][1])+'</kbd>')+'</button>').join('');
   if(TSPR4.emotes.ok) b.style.setProperty('--emo','url('+TSPR4.emotes.src+')');
   document.body.appendChild(b); return b; }
 function tauntClose(){ const b=document.getElementById('tauntbox'); if(b) b.hidden=true; }
@@ -1673,6 +1674,7 @@ function aiReply(who,i){
 function drawEmotes(){
   if(!G||!G.emotes||!G.emotes.length) return;
   for(const e of G.emotes){
+    if(e.tr){ drawTrapEmote(e); continue; }
     let x=VW/2, y=110;
     const ch=e.who<5?G.runners[e.who]:(e.who===7&&G.deathrun?G.warden:null);
     if(e.who===8) y=VH-62;
@@ -2125,7 +2127,7 @@ const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator
 /* ---------- Touches personnalisables ---------- */
 const KEYDEF={r0:[['KeyA','Q'],['KeyD','D'],['KeyW','Z'],['KeyS','S']],r1:[['ArrowLeft','←'],['ArrowRight','→'],['ArrowUp','↑'],['ArrowDown','↓']],
   r2:[['KeyJ','J'],['KeyL','L'],['KeyI','I'],['KeyK','K']],w:[['KeyF','F'],['KeyH','H'],['KeyT','T'],['KeyG','G']],
-  e:[['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8']]};
+  e:[['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8']],c:[['KeyC','C']]};
 let KEYMAP=JSON.parse(JSON.stringify(KEYDEF));
 try{ const k=JSON.parse(localStorage.getItem('traquenard-keys')||'null'); if(k) for(const s in KEYDEF) if(Array.isArray(k[s])&&k[s].length===KEYDEF[s].length) KEYMAP[s]=k[s]; }catch(e){}
 const WK={l:'KeyF',r:'KeyH',j:'KeyT',u:'KeyG'};
@@ -2155,6 +2157,8 @@ function keysHTML(){
     return '<button class="kb'+(wait?' wait':'')+'" data-act="rebind" data-s="'+s+'" data-i="'+i+'" title="'+esc(lab)+'"><small>'+esc(lab)+'</small>'+(wait?'…':esc(k[1]))+'</button>'; };
   return '<div class="keysgrid">'+Object.keys(N).map(s=>'<b>'+N[s]+'</b>'+KEYMAP[s].map((k,i)=>kb(s,i,(s==='w'?AW:A)[i],k)).join('')).join('')+'</div>'+
     '<div class="keysgrid emo"><b>Narguer</b>'+KEYMAP.e.map((k,i)=>kb('e',i,EMOTES[i],k)).join('')+'</div>'+
+    '<div class="keysgrid emo"><b>Piégeur</b>'+kb('c',0,'Cheh ! au curseur',KEYMAP.c[0])+'</div>'+
+    '<p class="keysnote">Le piégeur nargue là où se trouve son curseur : '+esc(KEYMAP.c[0][1])+' pour un « Cheh ! » à tout moment, et les touches Narguer pendant la course pour ses propres moqueries.</p>'+
     '<p class="keysnote">Piégeur en Construction : clic gauche pour le pilon, clic droit pour la herse. Pendant la pose des pièges, les touches 1 à 9 choisissent le piège.</p>';
 }
 /* ---------- Couleurs adaptées et repères de forme ---------- */
@@ -5235,6 +5239,75 @@ function warnShow(n){
   const o=b.querySelector('[data-warn=ok]'); if(o) o.focus({preventScroll:true});
 }
 
+
+/* ---------- v104 : le piégeur nargue là où se trouve son curseur ---------- */
+var TRAP_EMOTES=['Cheh !','Hé hé hé…','Trop lent !','Au suivant !','Encore raté !','Merci d’être venu !','Bien essayé !','Grrr !'];
+var TRAP_FACE=[4,0,4,0,5,7,3,1];
+function trapRole(){ if(!G||G.deathrun) return false; return NET.on?NET.seat==='t':canTrap(); }
+function tauntRole(){ if(!G) return 'r'; const w=NET.on?(NET.seat==='t'?7:NET.idx):soloWho(); return w===7&&!G.deathrun?'t':'r'; }
+function trapCursorW(){
+  if(!G||G.deathrun||!(mouse.x>-50)) return null;
+  const vw=viewW();
+  if(mouse.x<cam.x-10||mouse.x>cam.x+vw+10||mouse.y<-60||mouse.y>WH+20) return null;
+  return {wx:mouse.x,wy:mouse.y};
+}
+function showTrapEmote(i,wx,wy){
+  if(!G||!TRAP_EMOTES[i]) return;
+  (G.emotes||(G.emotes=[])).push({who:7,text:TRAP_EMOTES[i],f:TRAP_FACE[i],wx:wx,wy:wy,t:2.4,T:2.4,tr:1});
+  if(G.emotes.length>8) G.emotes.shift();
+  SFX.play(i===0?'boom':'pick');
+}
+function sendTrapEmote(i){
+  if(!G||G.demo||!TRAP_EMOTES[i]||emoteCd>performance.now()) return;
+  emoteCd=performance.now()+1100;
+  const p=trapCursorW();
+  showTrapEmote(i,p?p.wx:undefined,p?p.wy:undefined);
+  if(NET.on){ const ev={k:'e',x:7,i:100+i}; if(p) ev.y=Math.round(p.wx)*10000+Math.round(p.wy)+5000; netEvent(ev); }
+  else trapReply(i);
+}
+function netTrapEmote(e){
+  const i=e.i-100; if(!TRAP_EMOTES[i]) return false;
+  if(typeof e.y==='number'){ const wx=Math.floor(e.y/10000), wy=e.y-wx*10000-5000; showTrapEmote(i,wx,wy); }
+  else showTrapEmote(i);
+  return true;
+}
+function trapReply(i){
+  const A=aiRunners(); if(!A.length) return;
+  const any=A[Math.floor(Math.random()*A.length)][1];
+  setTimeout(()=>{ if(G) aiEmote(any,i===5?'Merci !':pick(['Grrr !','Snif…','Trop facile !']),.6); },650+Math.random()*500);
+}
+function aiTrapTaunt(r){
+  if(!G||G.deathrun){ showEmote(7,pick(TAUNTS)); return; }
+  const i=pick([0,0,1,2,3,4,5]);
+  showTrapEmote(i,r.x+r.w/2+(Math.random()*40-20),r.y-20);
+}
+function sendEmote(i){
+  if(!G||G.demo||emoteCd>performance.now()) return;
+  const who=NET.on?(NET.seat==='t'?7:NET.idx):soloWho(); if(who<0) return;
+  if(who===7&&!G.deathrun) return sendTrapEmote(i);
+  if(!EMOTES[i]) return;
+  emoteCd=performance.now()+1500;
+  showEmote(who,EMOTES[i]);
+  if(NET.on) netEvent({k:'e',x:who,i}); else aiReply(who,i);
+}
+function drawTrapEmote(e){
+  const age=e.T-e.t, pop=Math.max(0,1-age/.3), a=clamp(e.t/.35,0,1), big=e.text==='Cheh !';
+  let x=VW/2, y=120;
+  if(e.wx!=null){ x=(e.wx-cam.x)*cam.s; y=(e.wy-age*12)*cam.s+offY(); }
+  x=clamp(x,110,VW-110); y=clamp(y,78,VH-40);
+  if(age<.45){
+    ctx.save(); ctx.globalAlpha=1-age/.45; ctx.strokeStyle=big?'#F2C14E':TRAPPER_COLOR; ctx.lineWidth=5; ctx.lineCap='round';
+    const R=34+age*150;
+    for(let k=0;k<12;k++){ const an=k/12*Math.PI*2+.13; ctx.beginPath();
+      ctx.moveTo(x+Math.cos(an)*R*.62,y-14+Math.sin(an)*R*.62); ctx.lineTo(x+Math.cos(an)*R,y-14+Math.sin(an)*R); ctx.stroke(); }
+    ctx.restore();
+  }
+  const sc=1+.55*pop*pop, wob=Math.sin(age*20)*Math.max(0,1-age/.7)*.14;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(wob); ctx.scale(sc,sc); ctx.globalAlpha=a;
+  emoteFace(e.f,0,-26,big?46:40,a);
+  pill(e.text,0,0,big?28:20,TRAPPER_COLOR,'#FFF6E6');
+  ctx.restore(); ctx.globalAlpha=1;
+}
 let padsOk=true;
 function pollInputs(){
   let pads=[];
@@ -5284,6 +5357,7 @@ function onKey(e){
     if(['place','verify','countdown','run'].includes(G.phase)&&ov.hidden){ showPause(); return; }
   }
   if(specKey(e)) return;
+  if(G&&!G.demo&&!G.tuto&&!G.tutoD&&e.code===KEYMAP.c[0][0]&&!e.repeat&&trapRole()&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){ sendTrapEmote(0); tauntClose(); return; }
   if(G&&!G.demo&&!G.tuto&&!G.tutoD&&!(G.phase==='place'&&canTrap())){ const ei=KEYMAP.e.findIndex(k=>k[0]===e.code); if(ei>=0&&!e.repeat){ sendEmote(ei); tauntClose(); return; } }
   if(!G||G.paused||G.demo) return;
   const btnFocus=document.activeElement&&document.activeElement.tagName==='BUTTON';
@@ -6676,7 +6750,7 @@ function hurt(r,cause){
     if(!G.demo) G.toast={text:r.name+' : le paillasson amortit les pics',t:1.5};
     return;
   }
-  r.rd=(r.rd||0)+1; if(!G.demo&&!SIM&&!G.tuto&&!G.edtest&&!NET.on&&!G.aiTrap&&canTrap()) stat('trap'); if(NET.on&&NET.seat==='t'&&!SIM) stat('trap'); if(G.aiTrap&&!G.demo&&!SIM&&authority()&&!fall&&Math.random()<.35) showEmote(7,pick(TAUNTS)); else if(!NET.on){ const ri=G.runners.indexOf(r); if(r.isAI) aiEmote(ri,pick(['Snif…','Grrr !','Oups…']),.35); else { const A=aiRunners().filter(([q])=>q.alive&&!q.finished); if(A.length) aiEmote(pick(A)[1],pick(['Trop lent !','Oups…']),.3); } } if(!G.demo&&!SIM) G.hitstop=Math.max(G.hitstop||0,G.lethal&&(r.lives||0)<=1?.14:.07); (G.tk||(G.tk={}))[cause]=((G.tk||{})[cause]||0)+1;
+  r.rd=(r.rd||0)+1; if(!G.demo&&!SIM&&!G.tuto&&!G.edtest&&!NET.on&&!G.aiTrap&&canTrap()) stat('trap'); if(NET.on&&NET.seat==='t'&&!SIM) stat('trap'); if(G.aiTrap&&!G.demo&&!SIM&&authority()&&!fall&&Math.random()<.35) aiTrapTaunt(r); else if(!NET.on){ const ri=G.runners.indexOf(r); if(r.isAI) aiEmote(ri,pick(['Snif…','Grrr !','Oups…']),.35); else { const A=aiRunners().filter(([q])=>q.alive&&!q.finished); if(A.length) aiEmote(pick(A)[1],pick(['Trop lent !','Oups…']),.3); } } if(!G.demo&&!SIM) G.hitstop=Math.max(G.hitstop||0,G.lethal&&(r.lives||0)<=1?.14:.07); (G.tk||(G.tk={}))[cause]=((G.tk||{})[cause]||0)+1;
   r.dcnt=(r.dcnt||0)+1; r.dcause=cause; r.dfz=r.hold>0&&r.holdKind==='glace'?1:0; if(!SIM) try{ deathFx(r,cause,r.dfz); }catch(e){}
   SFX.play(fall?'fall':G.lethal&&(r.lives||0)<=1?'death':'hurt',cx);
   if(G.lethal&&(r.lives||0)>1){
@@ -7481,7 +7555,7 @@ function evApply(e){
     else if(e.k==='c') drCrumble(DR.crumble[e.i],false);
     else if(e.k==='k'&&G.deathrun) drCatch(null,false);
     else if(e.k==='e'&&e.x===8) specEmoteIn(e);
-    else if(e.k==='e'&&EMOTES[e.i]) showEmote(e.x,EMOTES[e.i]);
+    else if(e.k==='e'&&e.i>=100) netTrapEmote(e); else if(e.k==='e'&&EMOTES[e.i]) showEmote(e.x,EMOTES[e.i]);
   }
 }
 
