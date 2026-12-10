@@ -1049,6 +1049,12 @@ html body .hub2 .h2-modes .h2-mode.on::before{transform:scale(1)}
 #warnpop h2{margin:6px 0 8px;font-family:'Barlow Condensed',sans-serif;font-style:italic;font-weight:800;font-size:38px;text-transform:uppercase}
 #warnpop p{margin:0 0 10px;line-height:1.4}
 #warnpop .btn{background:#FFB627;color:#17110A;border:0;box-shadow:none}
+
+#ov .keysgrid.emo{grid-template-columns:auto repeat(4,minmax(0,1fr));margin-top:8px}
+#ov .keysgrid.emo b{grid-row:span 2}
+#ov .keysgrid.emo .kb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.keysnote{margin:8px 0 0;font-size:13px;opacity:.75}
+#ov h3.opth{margin:18px 0 6px}
 </style>
 </head>
 <body>
@@ -1628,16 +1634,41 @@ function showEmote(who,text){ if(!G) return; (G.emotes||(G.emotes=[])).push({who
 let emoteCd=0;
 function tauntBox(){ let b=document.getElementById('tauntbox'); if(b) return b;
   b=document.createElement('div'); b.id='tauntbox'; b.hidden=true;
-  b.innerHTML='<div class="tt">Narguer</div>'+EMOTES.map((t,i)=>'<button data-act="emote" data-i="'+i+'"><span class="emf" style="width:'+(22*TSPR4.emotes.cw/TSPR4.emotes.ch).toFixed(1)+'px;background-position:'+(i/(EMOTES.length-1)*100)+'% 0"></span>'+t+(IS_TOUCH?'':'<kbd>'+(i+1)+'</kbd>')+'</button>').join('');
+  b.innerHTML='<div class="tt">Narguer</div>'+EMOTES.map((t,i)=>'<button data-act="emote" data-i="'+i+'"><span class="emf" style="width:'+(22*TSPR4.emotes.cw/TSPR4.emotes.ch).toFixed(1)+'px;background-position:'+(i/(EMOTES.length-1)*100)+'% 0"></span>'+t+(IS_TOUCH?'':'<kbd>'+esc(KEYMAP.e[i][1])+'</kbd>')+'</button>').join('');
   if(TSPR4.emotes.ok) b.style.setProperty('--emo','url('+TSPR4.emotes.src+')');
   document.body.appendChild(b); return b; }
 function tauntClose(){ const b=document.getElementById('tauntbox'); if(b) b.hidden=true; }
 document.addEventListener('pointerdown',e=>{ const b=document.getElementById('tauntbox'); if(b&&!b.hidden&&!b.contains(e.target)&&!e.target.closest('[data-act="taunt"]')) b.hidden=true; },true);
+function soloWho(){
+  /* en solo : le premier coureur joué au clavier, sinon le piégeur s'il est humain */
+  const i=G.runners.findIndex(r=>!r.isAI&&!r.remote&&!r.warden);
+  if(i>=0) return i;
+  return canTrap()?7:-1;
+}
 function sendEmote(i){
-  if(!NET.on||!G||G.demo||emoteCd>performance.now()) return;
-  const who=NET.seat==='t'?7:NET.idx; if(who<0) return;
+  if(!G||G.demo||emoteCd>performance.now()||!EMOTES[i]) return;
+  const who=NET.on?(NET.seat==='t'?7:NET.idx):soloWho(); if(who<0) return;
   emoteCd=performance.now()+1500;
-  showEmote(who,EMOTES[i]); netEvent({k:'e',x:who,i});
+  showEmote(who,EMOTES[i]);
+  if(NET.on) netEvent({k:'e',x:who,i}); else aiReply(who,i);
+}
+/* ---------- Les adversaires IA répondent aussi en solo ---------- */
+function aiEmote(who,text,p){
+  if(NET.on||!G||G.demo||G.tuto||G.tutoD||G.edtest||SIM) return;
+  if((G.aiEmoT||0)>animT||Math.random()>(p||1)) return;
+  G.aiEmoT=animT+2.2; showEmote(who,text);
+}
+function aiRunners(){ return G.runners.map((r,i)=>[r,i]).filter(([r])=>r.isAI&&!r.warden); }
+function aiReply(who,i){
+  /* une moquerie du joueur appelle parfois une réponse */
+  const t=EMOTES[i], A=aiRunners(), any=A.length?A[Math.floor(Math.random()*A.length)][1]:-1;
+  setTimeout(()=>{
+    if(!G) return;
+    if((t==='Trop facile !'||t==='Trop lent !')&&G.aiTrap&&who!==7) aiEmote(7,pick(TAUNTS),.7);
+    else if(t==='Bien joué !'&&any>=0) aiEmote(any,'Merci !',.8);
+    else if(t==='Merci !'&&any>=0) aiEmote(any,'Bien joué !',.5);
+    else if(any>=0) aiEmote(any,pick(['Grrr !','Trop lent !','Oups…']),.45);
+  },700+Math.random()*600);
 }
 function drawEmotes(){
   if(!G||!G.emotes||!G.emotes.length) return;
@@ -2093,9 +2124,10 @@ if('serviceWorker' in navigator&&location.protocol==='https:') addEventListener(
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 /* ---------- Touches personnalisables ---------- */
 const KEYDEF={r0:[['KeyA','Q'],['KeyD','D'],['KeyW','Z'],['KeyS','S']],r1:[['ArrowLeft','←'],['ArrowRight','→'],['ArrowUp','↑'],['ArrowDown','↓']],
-  r2:[['KeyJ','J'],['KeyL','L'],['KeyI','I'],['KeyK','K']],w:[['KeyF','F'],['KeyH','H'],['KeyT','T'],['KeyG','G']]};
+  r2:[['KeyJ','J'],['KeyL','L'],['KeyI','I'],['KeyK','K']],w:[['KeyF','F'],['KeyH','H'],['KeyT','T'],['KeyG','G']],
+  e:[['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8']]};
 let KEYMAP=JSON.parse(JSON.stringify(KEYDEF));
-try{ const k=JSON.parse(localStorage.getItem('traquenard-keys')||'null'); if(k) for(const s in KEYDEF) if(Array.isArray(k[s])&&k[s].length===4) KEYMAP[s]=k[s]; }catch(e){}
+try{ const k=JSON.parse(localStorage.getItem('traquenard-keys')||'null'); if(k) for(const s in KEYDEF) if(Array.isArray(k[s])&&k[s].length===KEYDEF[s].length) KEYMAP[s]=k[s]; }catch(e){}
 const WK={l:'KeyF',r:'KeyH',j:'KeyT',u:'KeyG'};
 function applyKeys(){
   ['r0','r1','r2'].forEach((s,i)=>{ const K=KEYMAP[s], S=SCHEMES[i];
@@ -2115,14 +2147,15 @@ addEventListener('keydown',e=>{
   if(!REBIND) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if(e.code!=='Escape'){ KEYMAP[REBIND.s][REBIND.i]=[e.code,keyLabelOf(e)]; try{ localStorage.setItem('traquenard-keys',JSON.stringify(KEYMAP)); }catch(_){} applyKeys(); }
-  REBIND=null; renderOptions();
+  REBIND=null; { const tb=document.getElementById('tauntbox'); if(tb) tb.remove(); } renderOptions();
 },true);
 function keysHTML(){
   const N={r0:'Joueur 1',r1:'Joueur 2',r2:'Joueur 3',w:'Piégeur (Deathrun)'}, A=['Gauche','Droite','Saut','Dash'], AW=['Gauche','Droite','Saut','Bouton'];
-  return '<div class="keysgrid">'+Object.keys(N).map(s=>'<b>'+N[s]+'</b>'+KEYMAP[s].map((k,i)=>{
-    const wait=REBIND&&REBIND.s===s&&REBIND.i===i;
-    return '<button class="kb'+(wait?' wait':'')+'" data-act="rebind" data-s="'+s+'" data-i="'+i+'" title="'+(s==='w'?AW:A)[i]+'"><small>'+(s==='w'?AW:A)[i]+'</small>'+(wait?'…':esc(k[1]))+'</button>';
-  }).join('')).join('')+'</div>';
+  const kb=(s,i,lab,k)=>{ const wait=REBIND&&REBIND.s===s&&REBIND.i===i;
+    return '<button class="kb'+(wait?' wait':'')+'" data-act="rebind" data-s="'+s+'" data-i="'+i+'" title="'+esc(lab)+'"><small>'+esc(lab)+'</small>'+(wait?'…':esc(k[1]))+'</button>'; };
+  return '<div class="keysgrid">'+Object.keys(N).map(s=>'<b>'+N[s]+'</b>'+KEYMAP[s].map((k,i)=>kb(s,i,(s==='w'?AW:A)[i],k)).join('')).join('')+'</div>'+
+    '<div class="keysgrid emo"><b>Narguer</b>'+KEYMAP.e.map((k,i)=>kb('e',i,EMOTES[i],k)).join('')+'</div>'+
+    '<p class="keysnote">Piégeur en Construction : clic gauche pour le pilon, clic droit pour la herse. Pendant la pose des pièges, les touches 1 à 9 choisissent le piège.</p>';
 }
 /* ---------- Couleurs adaptées et repères de forme ---------- */
 const COLORS_STD=COLORS.slice(), COLORS_CB=['#0072B2','#E69F00','#CC79A7','#56B4E9','#009E73'];
@@ -5251,7 +5284,7 @@ function onKey(e){
     if(['place','verify','countdown','run'].includes(G.phase)&&ov.hidden){ showPause(); return; }
   }
   if(specKey(e)) return;
-  if(NET.on&&G&&!G.demo&&!(G.phase==='place'&&canTrap())){ const m=/^Digit([1-8])$/.exec(e.code); if(m){ sendEmote(+m[1]-1); tauntClose(); return; } }
+  if(G&&!G.demo&&!G.tuto&&!G.tutoD&&!(G.phase==='place'&&canTrap())){ const ei=KEYMAP.e.findIndex(k=>k[0]===e.code); if(ei>=0&&!e.repeat){ sendEmote(ei); tauntClose(); return; } }
   if(!G||G.paused||G.demo) return;
   const btnFocus=document.activeElement&&document.activeElement.tagName==='BUTTON';
   if(G.phase==='place'&&canTrap()){
@@ -5327,7 +5360,7 @@ function syncCorner(){
   if(k!==cornerKey){
     if(!/netmenu/.test(k)) tauntClose();
     cornerKey=k; c.hidden=!!document.getElementById('press'); k=k.replace(/^fs\|?/,'');
-    c.innerHTML=rbtn('bug','bugreport','Signaler un bug')+(fsOK?rbtn('full','fullscreen','Plein écran'):'')+(k==='pause'?rbtn('pause','pausebtn','Pause'):k==='netmenu'?rbtn('board','sboard','Tableau des scores (Tab)')+rbtn('taunt','taunt','Narguer (touches 1 à 8)')+rbtn('menu','netmenu','Menu'):
+    c.innerHTML=rbtn('bug','bugreport','Signaler un bug')+(fsOK?rbtn('full','fullscreen','Plein écran'):'')+(k==='pause'?(G&&!G.tuto&&!G.tutoD&&!G.edtest&&soloWho()>=0?rbtn('taunt','taunt','Narguer'):'')+rbtn('pause','pausebtn','Pause'):k==='netmenu'?rbtn('board','sboard','Tableau des scores (Tab)')+rbtn('taunt','taunt','Narguer')+rbtn('menu','netmenu','Menu'):
       k==='home'?rbtn('home','home','Accueil'):k==='leave'?rbtn('exit','net','Quitter le salon',' data-n="leave"'):'');
   }
   hpHud();
@@ -5835,7 +5868,7 @@ const ACT={
   settrail(b){ OPT.trail=b.dataset.v; saveOpt(); renderOptions(); if(NET.on) netPatch('players/'+NET.pid,{tr:myCos().t}); },
   setorn(b){ OPT.orn=b.dataset.v; saveOpt(); renderOptions(); if(NET.on) netPatch('players/'+NET.pid,{orn:myCos().o}); },
   rebind(b){ REBIND={s:b.dataset.s,i:+b.dataset.i}; renderOptions(); },
-  keyreset(){ KEYMAP=JSON.parse(JSON.stringify(KEYDEF)); try{ localStorage.removeItem('traquenard-keys'); }catch(e){} applyKeys(); renderOptions(); },
+  keyreset(){ KEYMAP=JSON.parse(JSON.stringify(KEYDEF)); try{ localStorage.removeItem('traquenard-keys'); }catch(e){} applyKeys(); { const tb=document.getElementById('tauntbox'); if(tb) tb.remove(); } renderOptions(); },
   fullscreen(){
     const d=document.documentElement;
     try{
@@ -6643,7 +6676,7 @@ function hurt(r,cause){
     if(!G.demo) G.toast={text:r.name+' : le paillasson amortit les pics',t:1.5};
     return;
   }
-  r.rd=(r.rd||0)+1; if(!G.demo&&!SIM&&!G.tuto&&!G.edtest&&!NET.on&&!G.aiTrap&&canTrap()) stat('trap'); if(NET.on&&NET.seat==='t'&&!SIM) stat('trap'); if(G.aiTrap&&!G.demo&&!SIM&&authority()&&!fall&&Math.random()<.35) showEmote(7,pick(TAUNTS)); if(!G.demo&&!SIM) G.hitstop=Math.max(G.hitstop||0,G.lethal&&(r.lives||0)<=1?.14:.07); (G.tk||(G.tk={}))[cause]=((G.tk||{})[cause]||0)+1;
+  r.rd=(r.rd||0)+1; if(!G.demo&&!SIM&&!G.tuto&&!G.edtest&&!NET.on&&!G.aiTrap&&canTrap()) stat('trap'); if(NET.on&&NET.seat==='t'&&!SIM) stat('trap'); if(G.aiTrap&&!G.demo&&!SIM&&authority()&&!fall&&Math.random()<.35) showEmote(7,pick(TAUNTS)); else if(!NET.on){ const ri=G.runners.indexOf(r); if(r.isAI) aiEmote(ri,pick(['Snif…','Grrr !','Oups…']),.35); else { const A=aiRunners().filter(([q])=>q.alive&&!q.finished); if(A.length) aiEmote(pick(A)[1],pick(['Trop lent !','Oups…']),.3); } } if(!G.demo&&!SIM) G.hitstop=Math.max(G.hitstop||0,G.lethal&&(r.lives||0)<=1?.14:.07); (G.tk||(G.tk={}))[cause]=((G.tk||{})[cause]||0)+1;
   r.dcnt=(r.dcnt||0)+1; r.dcause=cause; r.dfz=r.hold>0&&r.holdKind==='glace'?1:0; if(!SIM) try{ deathFx(r,cause,r.dfz); }catch(e){}
   SFX.play(fall?'fall':G.lethal&&(r.lives||0)<=1?'death':'hurt',cx);
   if(G.lethal&&(r.lives||0)>1){
@@ -6848,6 +6881,7 @@ function checkHazards(r){
   if(!G.deathrun&&r.alive&&!r.finished&&overlap(r,r.aug.aimant?{x:G.goalZ.x-T,y:G.goalZ.y-T,w:G.goalZ.w+2*T,h:G.goalZ.h+2*T}:G.goalZ)){
     r.finished=true; r.rank=++G.finCount; r.finishes++; r.time=G.runT;
     SFX.play('finish',r.x);
+    if(!NET.on&&r.isAI&&r.rank===1) aiEmote(G.runners.indexOf(r),pick(['Trop facile !','Trop lent !']),.5);
     if(localHuman(r)&&!G.demo&&!G.tuto&&!G.edtest){ stat('fin'); if(!r.rd) stat('clean'); }
     if(!G.demo&&!G.deathrun&&G.runners.every(o=>o===r||o.finished||!o.alive)) G.slow=1;
     const k=recKey();
@@ -8769,7 +8803,7 @@ function renderOptions(){
       [['','Aucune']].concat(Object.keys(TRAILS).filter(trailOk).map(k=>[k,TRAILS[k]])).map(([k,l])=>'<button data-act="settrail" data-v="'+k+'" aria-pressed="'+(OPT.trail===k)+'">'+l+'</button>').join('')+'</div></div>'+
     '<div class="optrow"><span>Ornement<small>Au-dessus de ta tête. Débloqués par le nombre de succès ('+achCount()+' pour l’instant).</small></span><div class="seg">'+
       [['','Aucun']].concat(ORN.filter(([k])=>ornOk(k)).map(([k,l])=>[k,l])).map(([k,l])=>'<button data-act="setorn" data-v="'+k+'" aria-pressed="'+(OPT.orn===k)+'">'+l+'</button>').join('')+'</div></div>'+
-    '<div class="optrow" style="display:block"><span>Touches<small>Clique sur une touche puis appuie sur la nouvelle. Échap annule.</small></span>'+keysHTML()+
+    '<h3 class="opth" id="opt-keys">Attribution des touches</h3><div class="optrow" style="display:block"><span>Clique sur une touche puis appuie sur la nouvelle<small>Échap annule. Les moqueries marchent en ligne et en solo.</small></span>'+keysHTML()+
       '<button class="btn alt" style="margin-top:6px;padding:6px 12px;font-size:13px" data-act="keyreset">Touches par défaut</button></div>'+saveHTML()+
     (standalone()?'':'<div class="optrow"><span>Installer le jeu<small>'+(installEvt?'Ajoute Traquenard à ton écran d’accueil, comme une application.':/iPhone|iPad/.test(navigator.userAgent)?'Dans Safari : bouton Partager, puis « Sur l’écran d’accueil ».':'Dans le menu du navigateur : « Installer » ou « Ajouter à l’écran d’accueil ».')+'</small></span>'+(installEvt?'<button class="btn alt" data-act="install">Installer</button>':'<span></span>')+'</div>')+
     '<div class="optrow"><span>Plein écran<small>Touche Échap pour en sortir.</small></span><button class="btn alt" data-act="fullscreen">Activer</button></div>'+
