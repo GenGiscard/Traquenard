@@ -4976,7 +4976,7 @@ function deathFx(r,cause,frozen){
   if(G.phase==='run'&&!G.demo) (G.rpEv||(G.rpEv=[])).push({t:animT,i:G.runners.indexOf(r),cause,x:r.x+r.w/2,y:r.y+r.h/2,lab:r.label||r.name||'',c:r.color,last:!r.alive||(r.lives||0)<=1});
   if(!k||!F||!ready(F.im)) return;
   const sc=SPR_H*((r.st&&r.st.size)||1)/set.idle.h*(set.sc||1);
-  const e={t0:animT,k,x:r.x+r.w/2,y:r.y+r.h+1,im:F.im,ax:F.ax,dw:F.w*sc,dh:F.h*sc,fl:r.facing<0?-1:1,dir:(r.vx||0)<0?1:-1,seed:Math.random(),ghost:k!=='launch'&&k!=='blast'};
+  const e={t0:animT,k,x:r.x+r.w/2,y:r.y+r.h+1,im:tintedImg(F.im,tintOf(r)),ax:F.ax,dw:F.w*sc,dh:F.h*sc,fl:r.facing<0?-1:1,dir:(r.vx||0)<0?1:-1,seed:Math.random(),ghost:k!=='launch'&&k!=='blast'};
   (G.dfx||(G.dfx=[])).push(e);
   const cx=e.x, cy=e.y-e.dh/2;
   if(k==='cut') burst(cx,cy,'#FFD27A',18,260);
@@ -5331,6 +5331,46 @@ function draftClock(dt){
   if(left>0||!authority()) return;
   G.drT=1;
   autoPickAll();
+}
+
+/* ---------- v106 : même perso choisi deux fois = couleur différente ---------- */
+var TINT_HUES=[0,150,250,60,300,200];
+function tintOf(r){
+  if(!G||!r||!r.skin) return 0;
+  const L=G.runners.concat(G.warden?[G.warden]:[]);
+  let k=0; for(const q of L){ if(q===r) break; if(q.skin===r.skin) k++; }
+  return TINT_HUES[k%TINT_HUES.length];
+}
+var TINTC=new Map();
+function tintedImg(im,deg){
+  if(!deg||!im||!ready(im)) return im;
+  let m=TINTC.get(im); if(!m){ m={}; TINTC.set(im,m); }
+  if(m[deg]) return m[deg];
+  const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight;
+  const x=c.getContext('2d'); x.drawImage(im,0,0);
+  try{
+    const d=x.getImageData(0,0,c.width,c.height), p=d.data;
+    const a=deg*Math.PI/180, co=Math.cos(a), si=Math.sin(a);
+    const M=[.213+co*.787-si*.213,.715-co*.715-si*.715,.072-co*.072+si*.928,
+             .213-co*.213+si*.143,.715+co*.285+si*.140,.072-co*.072-si*.283,
+             .213-co*.213-si*.787,.715-co*.715+si*.715,.072+co*.928+si*.072];
+    for(let i=0;i<p.length;i+=4){ if(!p[i+3]) continue; const r=p[i],g=p[i+1],b=p[i+2];
+      p[i]=M[0]*r+M[1]*g+M[2]*b; p[i+1]=M[3]*r+M[4]*g+M[5]*b; p[i+2]=M[6]*r+M[7]*g+M[8]*b; }
+    x.putImageData(d,0,0);
+  }catch(e){ return im; }
+  c.complete=true; c.naturalWidth=c.width;
+  m[deg]=c; return c;
+}
+function skinStyle(r){ const h=tintOf(r); return h?' style="filter:hue-rotate('+h+'deg)"':''; }
+/* ---------- v106 : la carte montre le perso qu'on joue ---------- */
+var CARD_SKINS=['blob','yeti','peng','sorc','frog','robo'];
+var CARD_ALT={};   /* skin -> liste des numéros de cartes déjà dessinés pour ce perso */
+function cardImgFor(a,skin){
+  if(!a||!a.img||!a.raw||!a.raw.n||a.raw.id==null||!CARD_IMG[a.raw.n]||a.img!==CARD_IMG[a.raw.n]) return a&&a.img;
+  const n=a.raw.n, def=CARD_SKINS[(n-1)%6];
+  if(!skin||skin===def) return a.img;
+  if((CARD_ALT[skin]||[]).includes(n)) return 'img/cartes/'+skin+'/c'+String(n).padStart(2,'0')+'.webp';
+  return a.img;
 }
 let padsOk=true;
 function pollInputs(){
@@ -8582,12 +8622,12 @@ function drawRunner(r){
     const y0=-dh-lift*sc;
     R.legs.forEach((L,i)=>{
       ctx.save(); ctx.translate(x0+L.px*sc,y0+L.py*sc); ctx.rotate(ang[i]);
-      ctx.drawImage(L.im,(L.x-L.px)*sc,(L.y-L.py)*sc,L.w*sc,L.h*sc);
+      ctx.drawImage(tintedImg(L.im,tintOf(r)),(L.x-L.px)*sc,(L.y-L.py)*sc,L.w*sc,L.h*sc);
       ctx.restore();
     });
-    ctx.drawImage(R.body,x0,y0,dw,dh);
+    ctx.drawImage(tintedImg(R.body,tintOf(r)),x0,y0,dw,dh);
   }
-  else if(ready(F.im)) ctx.drawImage(F.im,-F.ax*dw,-dh,dw,dh);
+  else if(ready(F.im)) ctx.drawImage(tintedImg(F.im,tintOf(r)),-F.ax*dw,-dh,dw,dh);
   else { ctx.fillStyle=r.color; ctx.strokeStyle=INK; ctx.lineWidth=2.5; rr(ctx,-r.w/2,-r.h,r.w,r.h,6); ctx.fill(); ctx.stroke(); }
   ctx.restore();
   const top=fy+bob-dh*sy;
@@ -8918,6 +8958,7 @@ function showPause(){
   const b=ov.querySelector('.rbtn'); if(b) b.focus({preventScroll:true});
 }
 function cardHTML(a,who,i,d,owned,pc){
+  { const bw=String(who).replace(/^b/,''), ow=bw!=='t'&&G&&G.runners[+bw]; if(ow&&a.img){ const u=cardImgFor(a,ow.skin); if(u!==a.img) a=Object.assign({},a,{img:u}); } }
   const lvl=owned[a.id]||0, now=d.done&&d.chosen===i?lvl:lvl+1;
   const locked=d.ai||secretRow(baseWho(who));
   let cls='card r'+a.r+(a.bonus?' bonus':'')+(a.img?' illus':'');
@@ -8965,7 +9006,7 @@ function renderDraft(){
     const r=G.runners[i];
     const other=secretRow(String(i));
     const st=x.done?'Choisi':x.ai?'IA en réflexion':other?'Choix en cours':(d.boostR?'Rareté augmentée':(NET.on?'Flèches ou clic, saut pour valider':SCHEMES[i].txt));
-    h+=row(String(i),x,r,r.color,'<b><img src="'+SPR[r.skin].idle.d+'" alt="">'+r.label+(NET.on?'':' '+r.name)+'</b>',st);
+    h+=row(String(i),x,r,r.color,'<b><img src="'+SPR[r.skin].idle.d+'" alt=""'+skinStyle(r)+'>'+r.label+(NET.on?'':' '+r.name)+'</b>',st);
   });
   const t=d.t;
   const st=t.done?'Choisi':t.ai?'IA en réflexion':secretRow('t')?'Choix en cours':(d.boostT?'Rareté augmentée':'Clic sur une carte');
@@ -9064,7 +9105,7 @@ function renderOver(){
   const title=a>b?'Les coureurs gagnent':b>a?'Le piégeur gagne':'Égalité';
   const TL=G.runners.map((r,i)=>Object.assign({deaths:0,finishes:0,best:0},(G.tally||[])[i]||{}));
   const ord=G.runners.map((r,i)=>({r,t:TL[i]})).sort((p,q)=>q.t.finishes-p.t.finishes||p.t.deaths-q.t.deaths||(p.t.best||1e9)-(q.t.best||1e9));
-  const pod=(o,place)=>o?'<div class="pod p'+place+'" style="--pc:'+o.r.color+'"><img src="'+SPR[o.r.skin].idle.d+'" alt=""><b>'+o.r.label+(NET.on?'':' '+SKIN_NAMES[o.r.skin])+'</b>'+
+  const pod=(o,place)=>o?'<div class="pod p'+place+'" style="--pc:'+o.r.color+'"><img src="'+SPR[o.r.skin].idle.d+'" alt=""'+skinStyle(o.r)+'><b>'+o.r.label+(NET.on?'':' '+SKIN_NAMES[o.r.skin])+'</b>'+
     '<small>'+o.t.finishes+' arrivée'+(o.t.finishes>1?'s':'')+', '+o.t.deaths+' mort'+(o.t.deaths>1?'s':'')+'</small><div class="step"><span>'+place+'</span></div></div>':'';
   const kills=TL.reduce((s,t)=>s+t.deaths,0);
   const tk=Object.entries(G.tk||{}).filter(([k])=>k!=='Temps écoulé').sort((x,y)=>y[1]-x[1])[0];
