@@ -1359,7 +1359,7 @@ const BONUS_T=[
 const TCARD_IMG={"1": "img/piegeur/t01.webp", "2": "img/piegeur/t02.webp", "3": "img/piegeur/t03.webp", "4": "img/piegeur/t04.webp", "5": "img/piegeur/t05.webp", "6": "img/piegeur/t06.webp", "7": "img/piegeur/t07.webp", "8": "img/piegeur/t08.webp", "9": "img/piegeur/t09.webp", "10": "img/piegeur/t10.webp", "11": "img/piegeur/t11.webp", "12": "img/piegeur/t12.webp", "13": "img/piegeur/t13.webp", "14": "img/piegeur/t14.webp", "15": "img/piegeur/t15.webp", "16": "img/piegeur/t16.webp", "17": "img/piegeur/t17.webp", "18": "img/piegeur/t18.webp", "19": "img/piegeur/t19.webp", "20": "img/piegeur/t20.webp", "21": "img/piegeur/t21.webp", "22": "img/piegeur/t22.webp", "23": "img/piegeur/t23.webp", "24": "img/piegeur/t24.webp", "25": "img/piegeur/t25.webp", "26": "img/piegeur/t26.webp", "27": "img/piegeur/t27.webp", "28": "img/piegeur/t28.webp", "29": "img/piegeur/t29.webp"};
 /* carte jouable : le nom drôle + l'effet réel de l'amélioration du mode en cours */
 /* image de carte absente (dossier img non envoyé) : on retombe sur la carte texte */
-function cardImgFail(im){ const c=im.closest('.card'); if(c) c.classList.remove('illus'); const s=document.createElement('strong'); s.textContent=im.alt; im.replaceWith(s); }
+function cardImgFail(im){ if(im.dataset.fb){ const f=im.dataset.fb; delete im.dataset.fb; im.src=f; return; } const c=im.closest('.card'); if(c) c.classList.remove('illus'); const s=document.createElement('strong'); s.textContent=im.alt; im.replaceWith(s); }
 setTimeout(()=>{ for(const u of Object.values(CARD_IMG).concat(Object.values(TCARD_IMG))){ const i=new Image(); i.src=u; } },2500);
 function bonusCard(raw,isT){
   const dr=!!(G&&G.deathrun);
@@ -5369,8 +5369,7 @@ function cardImgFor(a,skin){
   if(!a||!a.img||!a.raw||!a.raw.n||a.raw.id==null||!CARD_IMG[a.raw.n]||a.img!==CARD_IMG[a.raw.n]) return a&&a.img;
   const n=a.raw.n, def=CARD_SKINS[(n-1)%6];
   if(!skin||skin===def) return a.img;
-  if((CARD_ALT[skin]||[]).includes(n)) return 'img/cartes/'+skin+'/c'+String(n).padStart(2,'0')+'.webp';
-  return a.img;
+  return 'img/cartes/'+skin+'/c'+String(n).padStart(2,'0')+'.webp';
 }
 let padsOk=true;
 function pollInputs(){
@@ -8958,13 +8957,13 @@ function showPause(){
   const b=ov.querySelector('.rbtn'); if(b) b.focus({preventScroll:true});
 }
 function cardHTML(a,who,i,d,owned,pc){
-  { const bw=String(who).replace(/^b/,''), ow=bw!=='t'&&G&&G.runners[+bw]; if(ow&&a.img){ const u=cardImgFor(a,ow.skin); if(u!==a.img) a=Object.assign({},a,{img:u}); } }
+  { const bw=String(who).replace(/^b/,''), ow=bw!=='t'&&G&&G.runners[+bw]; if(ow&&a.img){ const u=cardImgFor(a,ow.skin); if(u!==a.img) a=Object.assign({},a,{img:u,fb:a.img}); } }
   const lvl=owned[a.id]||0, now=d.done&&d.chosen===i?lvl:lvl+1;
   const locked=d.ai||secretRow(baseWho(who));
   let cls='card r'+a.r+(a.bonus?' bonus':'')+(a.img?' illus':'');
   if(d.done) cls+=d.chosen===i?' chosen':' off'; else if(d.sel===i&&!locked) cls+=' sel';
   return '<button class="'+cls+'" style="--pc:'+pc+'" data-act="pick" data-who="'+who+'" data-i="'+i+'"'+(d.done||locked?' disabled':'')+'>'+
-    (a.img?'<img class="cardimg" src="'+a.img+'" alt="'+a.name+' : '+a.desc+'" onerror="cardImgFail(this)"><small>'+RARN[a.r]+(a.max>1?', niveau '+now:'')+'</small>'
+    (a.img?'<img class="cardimg" src="'+a.img+'"'+(a.fb?' data-fb="'+a.fb+'"':'')+' alt="'+a.name+' : '+a.desc+'" onerror="cardImgFail(this)"><small>'+RARN[a.r]+(a.max>1?', niveau '+now:'')+'</small>'
       :'<div class="art">'+cardArt(a)+'</div><small>'+RARN[a.r]+(a.max>1?', niveau '+now:'')+'</small><strong>'+a.name+'</strong><span>'+a.desc+'</span>'+(a.joke?'<em>'+a.joke+'</em>':''))+'</button>';
 }
 /* dos de carte : les choix des autres restent secrets en ligne */
