@@ -1055,6 +1055,9 @@ html body .hub2 .h2-modes .h2-mode.on::before{transform:scale(1)}
 #ov .keysgrid.emo .kb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .keysnote{margin:8px 0 0;font-size:13px;opacity:.75}
 #ov h3.opth{margin:18px 0 6px}
+#ov .drclock{display:inline-block;vertical-align:middle;margin-left:10px;padding:2px 10px;border-radius:999px;background:#2A2235;border:2px solid #F2C14E;color:#F2C14E;font-family:Bungee,sans-serif;font-size:.7em;letter-spacing:.04em;min-width:3.4em;text-align:center}
+#ov .drclock.low{border-color:#E5484D;color:#fff;background:#C2362F;animation:drpulse .5s ease-in-out infinite alternate}
+@keyframes drpulse{from{transform:scale(1)}to{transform:scale(1.12)}}
 </style>
 </head>
 <body>
@@ -5308,6 +5311,27 @@ function drawTrapEmote(e){
   pill(e.text,0,0,big?28:20,TRAPPER_COLOR,'#FFF6E6');
   ctx.restore(); ctx.globalAlpha=1;
 }
+
+/* ---------- v105 : 20 secondes maximum pour choisir sa carte ---------- */
+var DRAFT_MAX=20;
+function drLeft(){ return G&&G.drT!=null?Math.max(0,G.drT):DRAFT_MAX; }
+function drClockHTML(){ const s=Math.ceil(drLeft()); return '<span id="drclock" class="drclock'+(s<=5?' low':'')+'" title="Choix automatique à zéro">'+s+' s</span>'; }
+function autoPickAll(){
+  const go=(who,x)=>{ if(x&&!x.done&&!x.ai&&x.cards.length) applyPick(who,x.sel<x.cards.length?x.sel:0); };
+  const both=(w,x)=>{ go(w,x); if(x.b) go('b'+w,x.b); };
+  if(NET.on){ G.draft.r.forEach((x,i)=>both(String(i),x)); both('t',G.draft.t); }
+  else { const w=localTurn(); if(w) both(w,w==='t'?G.draft.t:G.draft.r[+w]); }
+}
+function draftClock(dt){
+  if(!G||G.demo||G.tuto||G.tutoD||G.phase!=='draft'||!G.draft) return;
+  const k=G.round+'|'+(NET.on?'net':(localTurn()||'-'));
+  if(G.drKey!==k){ G.drKey=k; G.drT=DRAFT_MAX; } else G.drT-=Math.min(dt||0,.25);
+  const left=drLeft(), el=document.getElementById('drclock');
+  if(el){ const t=Math.ceil(left)+' s'; if(el.textContent!==t) el.textContent=t; el.classList.toggle('low',left<=5); }
+  if(left>0||!authority()) return;
+  G.drT=1;
+  autoPickAll();
+}
 let padsOk=true;
 function pollInputs(){
   let pads=[];
@@ -6285,6 +6309,7 @@ function checkDraftEnd(){
   }
 }
 function updateDraft(dt){
+  draftClock(dt);
   if(authority()){
     G.draft.r.forEach((d,i)=>{ if(d.b&&d.b.ai&&!d.b.done){ d.b.aiT-=dt; if(d.b.aiT<=0) pickCard('b'+i,aiChoice(d.b.cards)); } });
     const tb=G.draft.t.b; if(tb&&tb.ai&&!tb.done){ tb.aiT-=dt; if(tb.aiT<=0) pickCard('bt',aiChoice(tb.cards)); }
@@ -8915,7 +8940,7 @@ function renderDraft(){
   if(!NET.on&&turn&&!d.reveal){
     const who=turn==='t'?{label:'Piégeur',color:TRAPPER_COLOR,name:'',skin:null}:G.runners[+turn];
     const x=turn==='t'?d.t:d.r[+turn];
-    ov.innerHTML='<div class="sheet passturn" style="--pc:'+who.color+'"><h2>Au tour '+(turn==='t'?'du piégeur':'de '+who.label+' '+who.name)+'</h2>'+
+    ov.innerHTML='<div class="sheet passturn" style="--pc:'+who.color+'"><h2>Au tour '+(turn==='t'?'du piégeur':'de '+who.label+' '+who.name)+' '+drClockHTML()+'</h2>'+
       (who.skin?'<img src="'+SPR[who.skin].idle.d+'" alt="" class="passimg">':'')+
       '<p>Les autres joueurs, détournez les yeux : les cartes sont secrètes.'+(x.b?'<br><b>Coup de pouce en plus</b> : tu as perdu la manche.':'')+'</p>'+
       '<p class="passorder">'+hum.map(w=>{ const xx=w==='t'?d.t:d.r[+w], nm=w==='t'?'Piégeur':G.runners[+w].label; return '<span class="'+(draftFin(xx)?'ok':w===turn?'now':'')+'">'+nm+'</span>'; }).join('')+'</p>'+
@@ -8923,7 +8948,7 @@ function renderDraft(){
     ov.hidden=false; const b=ov.querySelector('[data-act=reveal]'); if(b) b.focus({preventScroll:true});
     return;
   }
-  let h='<div class="sheet wide draftsheet"><h2>Manche '+G.round+' sur '+G.rounds+' : une amélioration chacun</h2>'+drMapLine()+rotLine()+modHTML()+
+  let h='<div class="sheet wide draftsheet"><h2>Manche '+G.round+' sur '+G.rounds+' : une amélioration chacun '+drClockHTML()+'</h2>'+drMapLine()+rotLine()+modHTML()+
     (isSpec()?'<p>Tu regardes la partie : chaque joueur choisit son amélioration en secret.</p>':IS_TOUCH?'<p class="tapnote">Touche une carte pour la choisir.</p>':'<p>Coureurs : gauche et droite pour choisir, saut pour valider. Piégeur : clic sur une carte.</p>');
   const row=(who,x,owner,color,head,stTxt)=>{
     const other=secretRow(who);
