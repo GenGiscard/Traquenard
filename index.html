@@ -2476,7 +2476,7 @@ function pubLoad(){
   fetch(pubUrl()).then(r=>r.ok?r.json():Promise.reject(r.status)).then(o=>{
     const now=Date.now()+(NET.off||0), L=[];
     for(const [c,v] of Object.entries(o||{})){
-      if(!v||!/^[A-Z]{4}$/.test(c)||v.q) continue;
+      if(!v||!(/^[A-Z]{4}$/.test(c)&&DMF(v))||v.q) continue;
       if(typeof v.ts!=='number'||now-v.ts>90000){ if(now-(v.ts||0)>180000) fetch(pubUrl(c),{method:'DELETE'}).catch(()=>{}); continue; }
       L.push(Object.assign({c},v));
     }
@@ -2503,7 +2503,7 @@ async function quickPlay(){
   let L=[];
   try{
     const r=await fetch(pubUrl()), o=r.ok?await r.json():{}, now=Date.now()+(NET.off||0);
-    L=Object.entries(o||{}).filter(([c,v])=>v&&!v.q&&/^[A-Z]{4}$/.test(c)&&typeof v.ts==='number'&&now-v.ts<60000&&v.st==='lobby'&&(v.p||0)<4)
+    L=Object.entries(o||{}).filter(([c,v])=>v&&!v.q&&/^[A-Z]{4}$/.test(c)&&DMF(v)&&typeof v.ts==='number'&&now-v.ts<60000&&v.st==='lobby'&&(v.p||0)<4)
       .map(([c,v])=>Object.assign({c},v)).sort((a,b)=>(b.p||0)-(a.p||0)||b.ts-a.ts);
   }catch(e){}
   try{
@@ -4089,7 +4089,7 @@ async function rkqStart(mode,role,again){
   rkqPaint('Recherche d’une partie '+(mode==='D'?'Deathrun':'construction')+' en '+rkqRoleTxt(role)+(k>1?' pour ton groupe de '+k:'')+'…');
   let L=[];
   try{ const r=await fetch(pubUrl()), o=r.ok?await r.json():{}, now=Date.now()+(NET.off||0);
-    L=Object.entries(o||{}).filter(([c,v])=>v&&v.q===1&&v.m===mode&&/^[A-Z]{4}$/.test(c)&&typeof v.ts==='number'&&now-v.ts<45000&&v.st==='lobby'&&(v.p||0)<8&&
+    L=Object.entries(o||{}).filter(([c,v])=>v&&v.q===1&&v.m===mode&&/^[A-Z]{4}$/.test(c)&&DMF(v)&&typeof v.ts==='number'&&now-v.ts<45000&&v.st==='lobby'&&(v.p||0)<8&&
         (role==='t'?v.t!==1:(v.r||0)+k<=RKQ_R))
       .map(([c,v])=>Object.assign({c},v))
       .sort(role==='t'?(a,b)=>(b.r||0)-(a.r||0)||b.ts-a.ts:(a,b)=>(b.t||0)-(a.t||0)||(b.r||0)-(a.r||0)||b.ts-a.ts); }catch(e){}
@@ -4127,7 +4127,7 @@ async function rkqScan(){
     let o={}; try{ const r=await fetch(pubUrl()); o=r.ok?await r.json():{}; }catch(e){ return; }
     if(!RKQ||!NET.on||NET.code!==here) return;
     const now=Date.now()+(NET.off||0);
-    const L=Object.entries(o||{}).filter(([c,v])=>c!==here&&v&&v.q===1&&v.m===RKQ.mode&&/^[A-Z]{4}$/.test(c)&&typeof v.ts==='number'&&now-v.ts<45000&&v.st==='lobby'&&(v.r||0)+k<=RKQ_R);
+    const L=Object.entries(o||{}).filter(([c,v])=>c!==here&&v&&v.q===1&&v.m===RKQ.mode&&/^[A-Z]{4}$/.test(c)&&DMF(v)&&typeof v.ts==='number'&&now-v.ts<45000&&v.st==='lobby'&&(v.r||0)+k<=RKQ_R);
     const withT=L.filter(([c,v])=>v.t===1).sort((a,b)=>(b[1].r||0)-(a[1].r||0)||(a[0]<b[0]?-1:1));
     const pick=withT[0]||L.filter(([c,v])=>c<here&&(v.r||0)>0).sort((a,b)=>a[0]<b[0]?-1:1)[0];
     if(pick) await rkqMove(pick[0]);
@@ -7400,6 +7400,8 @@ function botExec(r,h){
    « marionnettes » interpolées. Le piégeur envoie ses pilons et herses comme événements. */
 const DB_DEFAULT=atob('bW9jLm9pZXNhYmVyaWYuYmR0ci10bHVhZmVkLTdiZTNjLXJhbmV1cWFydC8vOnNwdHRo').split('').reverse().join('');
 const ROOT='traquenard/rooms';
+/* v107 : les salons de la démo itch.io (demo:1) ne sont pas proposés dans la version complète */
+function DMF(v){ return !v.demo; }
 const FRAMES=['idle','run','jump','fall','land','slide','hurt','apex'];
 function lsGet(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
